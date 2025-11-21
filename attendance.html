@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance OS // Cloud</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        /* [Keeping the same beautiful CSS from v3.0] */
+        :root {
+            --bg: #09090b; --panel: #18181b; --border: #27272a;
+            --accent: #818cf8; --accent-glow: rgba(129, 140, 248, 0.2);
+            --danger: #fb7185; --success: #34d399;
+            --text-main: #e4e4e7; --text-muted: #a1a1aa;
+            --font-main: 'Inter', sans-serif; --font-mono: 'JetBrains Mono', monospace;
+        }
+        * { box-sizing: border-box; outline: none; }
+        body {
+            margin: 0; background-color: var(--bg); color: var(--text-main);
+            font-family: var(--font-main); min-height: 100vh; overflow-x: hidden;
+            background-image: radial-gradient(circle at 50% 0%, #1e1e24 0%, transparent 50%);
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 1px solid var(--border); margin-bottom: 30px; flex-wrap: wrap; gap: 15px; }
+        .brand { font-weight: 800; font-size: 1.5rem; letter-spacing: -0.5px; display: flex; align-items: center; gap: 10px; }
+        .brand span { font-size: 0.8rem; background: var(--border); padding: 4px 8px; border-radius: 6px; color: var(--text-muted); font-family: var(--font-mono); }
+        .toolbar { display: flex; gap: 10px; }
+        
+        button { background: var(--panel); border: 1px solid var(--border); color: var(--text-main); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-family: var(--font-main); font-weight: 500; font-size: 0.9rem; transition: all 0.2s ease; display: flex; align-items: center; gap: 8px; }
+        button:hover { border-color: var(--text-muted); transform: translateY(-1px); }
+        button.primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+        button.primary:hover { box-shadow: 0 0 15px var(--accent-glow); }
+        button.danger-ghost { color: var(--danger); border-color: rgba(251, 113, 133, 0.3); background: rgba(251, 113, 133, 0.05); }
+        
+        /* Dashboard & Cards */
+        .dashboard { display: grid; grid-template-columns: 1fr 320px; gap: 30px; }
+        .subjects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; align-content: start; }
+        .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; position: relative; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); animation: fadeIn 0.4s ease forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .card:hover { border-color: var(--accent); box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; }
+        .sub-title { font-weight: 700; font-size: 1.1rem; line-height: 1.3; }
+        .badge { font-family: var(--font-mono); font-size: 0.85rem; padding: 4px 8px; border-radius: 6px; font-weight: 700; }
+        .badge.safe { background: rgba(52, 211, 153, 0.15); color: var(--success); }
+        .badge.danger { background: rgba(251, 113, 133, 0.15); color: var(--danger); }
+        .progress-track { background: #2a2a30; height: 6px; border-radius: 3px; overflow: hidden; margin: 15px 0; }
+        .progress-bar { height: 100%; transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .btn-act { padding: 10px; justify-content: center; font-weight: 700; border-width: 1px; }
+        .btn-present { background: rgba(52, 211, 153, 0.05); color: var(--success); border-color: rgba(52, 211, 153, 0.2); }
+        .btn-absent { background: rgba(251, 113, 133, 0.05); color: var(--danger); border-color: rgba(251, 113, 133, 0.2); }
+        
+        .delete-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(9, 9, 11, 0.8); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; border-radius: 16px; opacity: 0; pointer-events: none; transition: 0.2s; z-index: 10; }
+        .editing .delete-overlay { opacity: 1; pointer-events: all; }
+
+        /* Sidebar & Modals */
+        .sidebar { display: flex; flex-direction: column; gap: 20px; }
+        .panel-box { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+        .ai-header { color: var(--accent); font-weight: 700; font-family: var(--font-mono); font-size: 0.9rem; margin-bottom: 15px; display: flex; align-items: center; gap: 8px; }
+        .ai-text { font-size: 0.9rem; line-height: 1.6; color: var(--text-main); }
+        
+        .modal-wrap { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); backdrop-filter: blur(5px); display: none; align-items: center; justify-content: center; z-index: 100; }
+        .modal { background: var(--panel); border: 1px solid var(--border); padding: 30px; border-radius: 16px; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+        input[type="text"] { width: 100%; background: #000; border: 1px solid var(--border); color: white; padding: 12px; border-radius: 8px; margin: 15px 0; font-family: var(--font-main); }
+        
+        #toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--text-main); color: #000; padding: 10px 20px; border-radius: 50px; font-weight: 600; opacity: 0; transition: 0.3s; box-shadow: 0 5px 20px rgba(0,0,0,0.3); z-index: 200; display:flex; align-items: center; gap: 10px; }
+        #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+        
+        /* Connectivity Status */
+        .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #666; display: inline-block; margin-right: 5px; }
+        .sync-active { background: var(--success); box-shadow: 0 0 10px var(--success); }
+        .sync-loading { background: var(--accent); animation: pulse 1s infinite; }
+
+        @keyframes pulse { 0% { opacity: 0.5; } 100% { opacity: 1; } }
+        @media (max-width: 900px) { .dashboard { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="brand">
+            Attendance OS <span>v4.0</span>
+        </div>
+        <div class="toolbar">
+            <button onclick="openCloudModal()">
+                <div class="sync-dot" id="sync-status"></div> Cloud
+            </button>
+            <button onclick="undo()" id="btn-undo" disabled>↩ Undo</button>
+            <button onclick="toggleEditMode()" id="btn-edit">✎ Edit</button>
+            <button class="primary" onclick="openModal()">+</button>
+        </div>
+    </header>
+
+    <div class="dashboard">
+        <div class="subjects-grid" id="grid"></div>
+
+        <div class="sidebar">
+            <div class="panel-box">
+                <div class="ai-header">⚡ NEURAL ENGINE</div>
+                <div id="ai-output" class="ai-text">Analyzing...</div>
+            </div>
+            <div class="panel-box">
+                <div class="ai-header">📊 VISUALIZER</div>
+                <div style="position: relative; height: 200px;">
+                    <canvas id="radarChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Subject Modal -->
+<div class="modal-wrap" id="modal">
+    <div class="modal">
+        <h2>Add New Subject</h2>
+        <input type="text" id="newSubName" placeholder="Course Name" onkeypress="if(event.key==='Enter') addSubject()">
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button onclick="closeModal('modal')">Cancel</button>
+            <button class="primary" onclick="addSubject()">Create</button>
+        </div>
+    </div>
+</div>
+
+<!-- Cloud Sync Modal -->
+<div class="modal-wrap" id="cloud-modal">
+    <div class="modal">
+        <h2>Cloud Sync (Google Sheets)</h2>
+        <p style="color: var(--text-muted); font-size: 0.9rem;">Paste your Google Apps Script Web App URL here to sync across devices.</p>
+        <input type="text" id="cloudUrl" placeholder="https://script.google.com/macros/s/..." onkeypress="if(event.key==='Enter') saveCloudConfig()">
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button onclick="closeModal('cloud-modal')">Cancel</button>
+            <button class="primary" onclick="saveCloudConfig()">Connect & Sync</button>
+        </div>
+    </div>
+</div>
+
+<div id="toast">Action Saved</div>
+
+<script>
+    // --- State & Config ---
+    const DEFAULTS = [
+        { id: 1, name: "Subject 1", attended: 0, total: 0 },
+        { id: 2, name: "Subject 2", attended: 0, total: 0 }
+    ];
+
+    let subjects = [];
+    let historyStack = [];
+    let cloudAPI = localStorage.getItem('att_api_url') || "";
+    let isEditMode = false;
+    let chartInstance = null;
+
+    // --- Initialization ---
+    async function init() {
+        if (cloudAPI) {
+            // Try fetch from cloud
+            updateSyncStatus('loading');
+            try {
+                const res = await fetch(cloudAPI);
+                const data = await res.json();
+                if (data) {
+                    subjects = data;
+                    showToast("☁ Loaded from Cloud");
+                } else {
+                    // Cloud is empty, use defaults or local
+                    subjects = JSON.parse(localStorage.getItem('att_v4_data')) || DEFAULTS;
+                }
+                updateSyncStatus('active');
+            } catch (e) {
+                console.error(e);
+                subjects = JSON.parse(localStorage.getItem('att_v4_data')) || DEFAULTS;
+                showToast("⚠ Cloud Error - Offline Mode");
+                updateSyncStatus('offline');
+            }
+        } else {
+            // Local mode
+            subjects = JSON.parse(localStorage.getItem('att_v4_data')) || DEFAULTS;
+            updateSyncStatus('offline');
+        }
+        render();
+        updateAI();
+    }
+
+    // --- Core Logic ---
+    function saveState() {
+        if (historyStack.length >= 5) historyStack.shift();
+        historyStack.push(JSON.parse(JSON.stringify(subjects)));
+        document.getElementById('btn-undo').disabled = false;
+        document.getElementById('btn-undo').innerText = `↩ (${historyStack.length})`;
+    }
+
+    function undo() {
+        if (historyStack.length === 0) return;
+        subjects = historyStack.pop();
+        if (historyStack.length === 0) {
+            document.getElementById('btn-undo').disabled = true;
+            document.getElementById('btn-undo').innerText = "↩ Undo";
+        } else {
+            document.getElementById('btn-undo').innerText = `↩ (${historyStack.length})`;
+        }
+        persist("Restored State");
+    }
+
+    // --- Cloud & Persistence ---
+    function persist(msg) {
+        // 1. Save Local
+        localStorage.setItem('att_v4_data', JSON.stringify(subjects));
+        render();
+        updateAI();
+        showToast(msg || "Saved");
+
+        // 2. Sync Cloud (Fire and Forget)
+        if (cloudAPI) {
+            updateSyncStatus('loading');
+            fetch(cloudAPI, {
+                method: 'POST',
+                mode: 'no-cors', // Apps Script specific requirement for simple POST
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(subjects)
+            }).then(() => {
+                updateSyncStatus('active');
+            }).catch(() => {
+                updateSyncStatus('offline');
+            });
+        }
+    }
+
+    function saveCloudConfig() {
+        const url = document.getElementById('cloudUrl').value.trim();
+        if(url) {
+            localStorage.setItem('att_api_url', url);
+            cloudAPI = url;
+            closeModal('cloud-modal');
+            init(); // Reload data from new URL
+        }
+    }
+
+    function updateSyncStatus(status) {
+        const el = document.getElementById('sync-status');
+        el.className = 'sync-dot';
+        if(status === 'active') el.classList.add('sync-active');
+        if(status === 'loading') el.classList.add('sync-loading');
+    }
+
+    // --- Actions ---
+    function updateAttendance(index, present) {
+        saveState();
+        subjects[index].total++;
+        if (present) subjects[index].attended++;
+        persist(present ? "Marked Present" : "Marked Absent");
+    }
+
+    function addSubject() {
+        const name = document.getElementById('newSubName').value.trim();
+        if (!name) return;
+        saveState();
+        subjects.push({ id: Date.now(), name: name, attended: 0, total: 0 });
+        document.getElementById('newSubName').value = "";
+        closeModal('modal');
+        persist("Subject Added");
+    }
+
+    function deleteSubject(index) {
+        if(!confirm("Delete this subject?")) return;
+        saveState();
+        subjects.splice(index, 1);
+        persist("Subject Deleted");
+    }
+
+    // --- UI/UX Helpers ---
+    function getAdvice(sub) {
+        if (sub.total === 0) return "No data";
+        const pct = (sub.attended / sub.total) * 100;
+        if (pct >= 75) {
+            const buffer = Math.floor((sub.attended / 0.75) - sub.total);
+            return `Buffer: <b>${buffer}</b> bunks`;
+        } else {
+            const req = Math.ceil((0.75 * sub.total - sub.attended) / 0.25);
+            return `Recover: Attend <b>${req}</b>`;
+        }
+    }
+
+    function render() {
+        const grid = document.getElementById('grid');
+        grid.innerHTML = '';
+        
+        subjects.forEach((sub, idx) => {
+            const pct = sub.total === 0 ? 100 : ((sub.attended / sub.total) * 100);
+            const isSafe = pct >= 75;
+            
+            grid.innerHTML += `
+            <div class="card ${isEditMode ? 'editing' : ''}">
+                <div class="delete-overlay">
+                    <button class="danger-ghost" onclick="deleteSubject(${idx})">🗑 Delete</button>
+                </div>
+                <div class="card-header">
+                    <div class="sub-title">${sub.name}</div>
+                    <div class="badge ${isSafe ? 'safe' : 'danger'}">${sub.total===0?'N/A':pct.toFixed(1)+'%'}</div>
+                </div>
+                <div style="font-size:0.85rem; color:#888; display:flex; justify-content:space-between;">
+                    <span>${sub.attended}/${sub.total}</span>
+                    <span>${getAdvice(sub)}</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-bar" style="width:${pct}%; background:${isSafe?'var(--success)':'var(--danger)'}"></div>
+                </div>
+                <div class="card-controls">
+                    <button class="btn-act btn-present" onclick="updateAttendance(${idx}, true)">P</button>
+                    <button class="btn-act btn-absent" onclick="updateAttendance(${idx}, false)">A</button>
+                </div>
+            </div>`;
+        });
+        updateChart();
+    }
+
+    function updateAI() {
+        const output = document.getElementById('ai-output');
+        let critical = subjects.filter(s => s.total > 0 && (s.attended/s.total) < 0.75);
+        if (critical.length > 0) {
+            output.innerHTML = `Attention needed on: ${critical.map(c=>c.name).join(", ")}. Recovery mode active.`;
+            output.style.color = "var(--danger)";
+        } else {
+            output.innerHTML = "All systems nominal. You are in the safe zone.";
+            output.style.color = "var(--success)";
+        }
+    }
+
+    function updateChart() {
+        const ctx = document.getElementById('radarChart').getContext('2d');
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(ctx, {
+            type: 'radar',
+            data: {
+                labels: subjects.map(s => s.name.substring(0,8)),
+                datasets: [{
+                    data: subjects.map(s => s.total===0?100:(s.attended/s.total)*100),
+                    backgroundColor: 'rgba(129, 140, 248, 0.2)',
+                    borderColor: '#818cf8',
+                    pointBackgroundColor: '#fff'
+                }]
+            },
+            options: { scales: { r: { max: 100, ticks: {display: false}, grid: {color: '#333'} } }, plugins: { legend: {display: false} } }
+        });
+    }
+
+    function openModal() { document.getElementById('modal').style.display = 'flex'; document.getElementById('newSubName').focus(); }
+    function openCloudModal() { document.getElementById('cloud-modal').style.display = 'flex'; document.getElementById('cloudUrl').value = cloudAPI; }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+    function toggleEditMode() { isEditMode = !isEditMode; document.getElementById('btn-edit').classList.toggle('primary'); render(); }
+    function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 2000); }
+
+    // Start
+    init();
+
+</script>
+</body>
+</html>
